@@ -1,0 +1,56 @@
+{# Общий блок поиска: кнопка «Фильтры» и подсказки с дополнением слова.
+   Ожидает на странице: form#filter-form, input#q, ul#suggest, div#filters, button#toggle-filters,
+   а в контексте – список слов words. #}
+<script id="route-words" type="application/json">{{ words|tojson }}</script>
+<script>
+  (function () {
+    // кнопка «Фильтры»
+    var panel = document.getElementById('filters');
+    document.getElementById('toggle-filters').addEventListener('click', function () {
+      panel.hidden = !panel.hidden;
+    });
+
+    // быстрые подсказки: дополнение набираемого слова
+    var words = JSON.parse(document.getElementById('route-words').textContent);
+    var input = document.getElementById('q'), list = document.getElementById('suggest');
+    var form = document.getElementById('filter-form'), active = -1, items = [];
+
+    function lastToken(v) { return v.split(/[\s\-—–]+/).pop(); }
+    function hide() { list.hidden = true; active = -1; }
+    function choose(word) {
+      var v = input.value, tok = lastToken(v);
+      input.value = v.slice(0, v.length - tok.length) + word;
+      hide();
+      form.submit();
+    }
+    function render() {
+      var tok = lastToken(input.value).toLowerCase();
+      items = tok ? words.filter(function (w) {
+        return w.toLowerCase().indexOf(tok) === 0 && w.toLowerCase() !== tok;
+      }).slice(0, 8) : [];
+      list.textContent = '';
+      items.forEach(function (w) {
+        var li = document.createElement('li');
+        li.textContent = w;
+        li.addEventListener('mousedown', function (e) { e.preventDefault(); choose(w); });
+        list.appendChild(li);
+      });
+      active = -1;
+      list.hidden = items.length === 0;
+    }
+    function mark() {
+      Array.prototype.forEach.call(list.children, function (li, i) {
+        li.className = i === active ? 'active' : '';
+      });
+    }
+    input.addEventListener('input', render);
+    input.addEventListener('blur', hide);
+    input.addEventListener('keydown', function (e) {
+      if (list.hidden) { return; }
+      if (e.key === 'ArrowDown') { active = (active + 1) % items.length; mark(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { active = (active - 1 + items.length) % items.length; mark(); e.preventDefault(); }
+      else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); choose(items[active]); }
+      else if (e.key === 'Escape') { hide(); }
+    });
+  })();
+</script>

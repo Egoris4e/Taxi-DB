@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ t.title }}{% endblock %}
+{% block content %}
+<h2>{{ t.title }}</h2>
+
+{% if not can_edit %}
+  <p class="muted">Справочник доступен для просмотра</p>
+{% endif %}
+
+{# --- поиск и фильтры --- #}
+<div class="card">
+  <form method="get" id="filter-form">
+    <div class="row">
+      <label>Поиск
+        <div class="suggest-wrap">
+          <input type="search" name="q" id="q" value="{{ flt.q }}" placeholder="{{ t.hint }}"
+                 autocomplete="off" style="width:220px">
+          <ul id="suggest" class="suggest" hidden></ul>
+        </div>
+      </label>
+      <button type="submit">Найти</button>
+      <button type="button" class="ghost" id="toggle-filters" aria-controls="filters">
+        Фильтры{% if flt.active %} ({{ flt.active }}){% endif %}</button>
+      <a class="btn ghost" href="{{ url_for('crud_list', name=name) }}">Сбросить</a>
+    </div>
+
+    <div id="filters" class="row" style="margin-top:14px" {% if not flt.active %}hidden{% endif %}>
+      {% for f in flt.fields %}
+        <label>{{ f.label }}
+          {% if f.kind == 'select' %}
+            <select name="{{ f.key }}">
+              <option value="">Все</option>
+              {% for o in f.options %}
+                <option value="{{ o }}" {% if o == f.value %}selected{% endif %}>{{ o }}</option>
+              {% endfor %}
+            </select>
+          {% else %}
+            <input name="{{ f.key }}" {{ f.attrs|safe }} value="{{ f.value }}" style="width:100px">
+          {% endif %}
+        </label>
+      {% endfor %}
+      <button type="submit">Применить</button>
+    </div>
+  </form>
+</div>
+{% include "_suggest.html" %}
+
+{% if can_edit %}
+<div class="card">
+  <form method="post" action="{{ url_for('crud_add', name=name) }}" class="row">
+    {% for key, cast in t.cols if not (t.auto and key == t.pk) %}
+      <label>{{ key|hdr }}
+        <input name="{{ key }}" {{ t.attrs.get(key, '')|safe }} required>
+      </label>
+    {% endfor %}
+    <button type="submit">Добавить</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <table>
+    <tr>
+      {% for key, cast in t.cols if not (t.auto and key == t.pk) %}<th>{{ key|hdr }}</th>{% endfor %}
+      {% if can_edit %}<th></th>{% endif %}
+    </tr>
+    {% for r in rows %}
+    {% set i = loop.index %}
+    <tr>
+      {% for key, cast in t.cols if not (t.auto and key == t.pk) %}
+        {% if key == t.pk or not can_edit %}
+          <td>{% if key == t.pk %}<strong>{{ r[key] }}</strong>{% else %}{{ r[key] if r[key] is not none else '' }}{% endif %}</td>
+        {% else %}
+          <td><input form="f{{ i }}" name="{{ key }}" {{ t.attrs.get(key, '')|safe }} required
+                     value="{{ r[key] if r[key] is not none else '' }}"></td>
+        {% endif %}
+      {% endfor %}
+      {% if can_edit %}
+      <td>
+        <div class="actions">
+          <form id="f{{ i }}" method="post" action="{{ url_for('crud_update', name=name, key=r[t.pk]) }}"></form>
+          <button form="f{{ i }}" type="submit" class="ghost">Сохранить</button>
+          <button form="f{{ i }}" type="submit" class="danger"
+                  formaction="{{ url_for('crud_delete', name=name, key=r[t.pk]) }}"
+                  onclick="return confirm('Удалить запись?')">Удалить</button>
+        </div>
+      </td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr><td colspan="{{ t.cols|length - (1 if t.auto else 0) + (1 if can_edit else 0) }}" class="muted">Записей по заданным условиям нет</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}Рейсы{% endblock %}
+{% block content %}
+{% set staff = g.user and g.user.is_staff %}
+
+{# --- уведомления --- #}
+{% if staff and pending %}
+<div class="notice">
+  <strong>Поступили заявки на бронирование: {{ pending|length }}</strong>
+  <ul>
+    {% for p in pending[:8] %}
+      <li><a href="{{ url_for('trip_detail', trip_id=p.trip_id) }}">{{ p.route_name }}, {{ p.departure_time|dt }}</a>
+        — {{ p.pax_count }} чел.</li>
+    {% endfor %}
+  </ul>
+  {% if pending|length > 8 %}<div class="muted">и ещё {{ pending|length - 8 }}</div>{% endif %}
+</div>
+{% endif %}
+{% for n in notices %}
+<div class="notice bad">
+  <span>Ваше бронирование отменено диспетчером: <strong>{{ n.route_name }}</strong>,
+    {{ n.departure_time|dt }}, {{ n.address }}, {{ n.pax_count }} чел.</span>
+  <form method="post" action="{{ url_for('notice_dismiss', pid=n.passenger_id) }}">
+    <button type="submit" class="ghost">Понятно</button>
+  </form>
+</div>
+{% endfor %}
+
+<h2>{{ 'Рейсы' if staff else 'Расписание рейсов' }}</h2>
+
+{# --- поиск и фильтры --- #}
+<div class="card">
+  <form method="get" id="filter-form">
+    <div class="row">
+      <label>Поиск по направлению
+        <div class="suggest-wrap">
+          <input type="search" name="q" id="q" value="{{ flt.q }}" placeholder="например, Орск"
+                 autocomplete="off" style="width:220px">
+          <ul id="suggest" class="suggest" hidden></ul>
+        </div>
+      </label>
+      <button type="submit">Найти</button>
+      <button type="button" class="ghost" id="toggle-filters" aria-controls="filters">
+        Фильтры{% if flt.active %} ({{ flt.active }}){% endif %}</button>
+      <a class="btn ghost" href="{{ url_for('trips') }}">Сбросить</a>
+    </div>
+
+    <div id="filters" class="row" style="margin-top:14px" {% if not flt.active %}hidden{% endif %}>
+      <label>Направление
+        <select name="route">
+          <option value="">Все направления</option>
+          {% for ro in route_options %}
+            <option value="{{ ro }}" {% if flt.route == ro %}selected{% endif %}>{{ ro }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Отправление с
+        <input type="date" id="f-from" name="from" value="{{ flt.d_from }}" min="{{ today }}"></label>
+      <label>по (включительно)
+        <input type="date" id="f-to" name="to" value="{{ flt.d_to }}" min="{{ flt.d_from or today }}"></label>
+      <label>Свободных мест не менее
+        <input type="number" name="free" min="0" value="{{ flt.free }}" style="width:90px"></label>
+      <label>Цена места от, ₽
+        <input type="number" name="pmin" min="0" step="0.01" value="{{ flt.pmin }}" style="width:100px"></label>
+      <label>Цена места до, ₽
+        <input type="number" name="pmax" min="0" step="0.01" value="{{ flt.pmax }}" style="width:100px"></label>
+      <button type="submit">Применить</button>
+    </div>
+  </form>
+  {% if not staff %}<p class="muted" style="margin:12px 0 0">Показаны предстоящие рейсы.</p>{% endif %}
+</div>
+
+{% include "_suggest.html" %}
+<script>
+  (function () {
+    // «с» не раньше текущей даты (атрибут min), «по» не раньше выбранной даты «с»
+    var from = document.getElementById('f-from'), to = document.getElementById('f-to');
+    var today = '{{ today }}';
+    function syncDates() {
+      var low = from.value && from.value >= today ? from.value : today;
+      to.min = low;
+      if (to.value && to.value < low) { to.value = ''; }
+    }
+    from.addEventListener('change', syncDates);
+    syncDates();
+  })();
+</script>
+
+{# --- таблица рейсов --- #}
+<div class="card">
+  <table>
+    <tr>
+      <th>Направление</th><th>Отправление</th><th>Машина</th>
+      {% if staff %}<th>Водитель</th><th>Занято / мест</th>{% else %}<th>Свободно мест</th>{% endif %}
+      <th>Цена места, ₽</th><th></th>
+    </tr>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.route_name }}</td>
+      <td>{{ r.departure_time|dt }}</td>
+      <td>{% if staff %}{{ r.plate }}{% else %}{{ r.car_name }} ({{ r.plate }}){% endif %}</td>
+      {% if staff %}
+        <td>{{ r.driver }}</td>
+        <td>{{ r.passengers }} / {{ r.seats }}</td>
+      {% else %}
+        <td>{% if r.free_seats > 0 %}{{ r.free_seats }}{% else %}<span class="muted">мест нет</span>{% endif %}</td>
+      {% endif %}
+      <td>{{ r.price }}</td>
+      <td>
+        <div class="actions">
+          {% if g.user %}
+            <a class="btn ghost" href="{{ url_for('trip_detail', trip_id=r.trip_id) }}">
+              {{ 'Пассажиры' if staff else 'Забронировать' }}</a>
+          {% else %}
+            <a class="btn ghost" href="{{ url_for('login') }}">Войти для бронирования</a>
+          {% endif %}
+          {% if staff %}
+            {% if r.has_bookings %}
+              <button type="button" class="danger" disabled
+                      title="Нельзя удалить рейс, на который зарегистрированы пассажиры">Удалить</button>
+            {% else %}
+              <form method="post" action="{{ url_for('trip_delete', trip_id=r.trip_id) }}"
+                    onsubmit="return confirm('Удалить рейс?')">
+                <button type="submit" class="danger">Удалить</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="{{ 8 if staff else 6 }}" class="muted">Рейсов по заданным условиям нет</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+{# --- создание рейса (диспетчер и администратор) --- #}
+{% if staff %}
+<div class="card">
+  <h3>Создать рейс</h3>
+  <form method="post" action="{{ url_for('trip_create') }}" class="row" id="create-form">
+    <label>Направление
+      <select name="route_id" id="c-route" required>
+        <option value="">— выберите —</option>
+        {% for rt in routes %}
+          <option value="{{ rt.route_id }}" data-price="{{ rt.price }}">{{ rt.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Стоимость места, ₽
+      <input id="c-price" readonly value="—" style="width:110px"></label>
+    <label>Дата и время отправления
+      <input type="datetime-local" name="departure" id="c-dep" required></label>
+    <label>Водитель
+      <select name="driver_id" id="c-driver" required disabled>
+        <option value="">выберите направление и время</option>
+      </select>
+    </label>
+    <label>Машина
+      <select name="plate" id="c-car" required disabled>
+        <option value="">выберите направление и время</option>
+      </select>
+    </label>
+    <button type="submit">Создать рейс</button>
+  </form>
+  <p id="c-note" class="muted" style="margin:12px 0 0"></p>
+  <p class="muted" style="margin:6px 0 0">В списке только свободные водители и машины</p>
+</div>
+<script>
+  (function () {
+    var route = document.getElementById('c-route'), dep = document.getElementById('c-dep');
+    var drv = document.getElementById('c-driver'), car = document.getElementById('c-car');
+    var price = document.getElementById('c-price'), note = document.getElementById('c-note');
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+    var now = new Date();
+    dep.min = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
+              'T' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+
+    function reset(sel, text) {
+      sel.textContent = '';
+      var o = document.createElement('option'); o.value = ''; o.textContent = text;
+      sel.appendChild(o); sel.disabled = true;
+    }
+    function fill(sel, items, value, label, emptyText) {
+      sel.textContent = '';
+      if (!items.length) { reset(sel, emptyText); return; }
+      var first = document.createElement('option'); first.value = ''; first.textContent = '— выберите —';
+      sel.appendChild(first);
+      items.forEach(function (it) {
+        var o = document.createElement('option');
+        o.value = value(it); o.textContent = label(it); sel.appendChild(o);
+      });
+      sel.disabled = false;
+    }
+    function names(items, label) {
+      return items.map(label).join(', ');
+    }
+    function refresh() {
+      price.value = route.value ? route.options[route.selectedIndex].dataset.price : '—';
+      note.textContent = '';
+      if (!route.value || !dep.value) {
+        reset(drv, 'выберите направление и время'); reset(car, 'выберите направление и время');
+        return;
+      }
+      fetch('/api/availability?route=' + encodeURIComponent(route.value) +
+            '&departure=' + encodeURIComponent(dep.value))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.error) { note.textContent = data.error; reset(drv, '—'); reset(car, '—'); return; }
+          var fd = data.drivers.filter(function (d) { return d.free; });
+          var fc = data.cars.filter(function (c) { return c.free; });
+          var bd = data.drivers.filter(function (d) { return !d.free; });
+          var bc = data.cars.filter(function (c) { return !c.free; });
+          fill(drv, fd, function (d) { return d.id; }, function (d) { return d.name; }, 'нет свободных водителей');
+          fill(car, fc, function (c) { return c.plate; }, function (c) { return c.name; }, 'нет свободных машин');
+          var parts = [];
+          if (bd.length) { parts.push('водители: ' + names(bd, function (d) { return d.name; })); }
+          if (bc.length) { parts.push('машины: ' + names(bc, function (c) { return c.plate; })); }
+          note.textContent = parts.length ? 'Заняты на это время – ' + parts.join('; ') + '.' : '';
+        })
+        .catch(function () { note.textContent = 'Не удалось получить список свободных водителей и машин'; });
+    }
+    route.addEventListener('change', refresh);
+    dep.addEventListener('change', refresh);
+  })();
+</script>
+{% endif %}
+{% endblock %}

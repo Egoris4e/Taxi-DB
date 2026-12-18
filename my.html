@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Мои бронирования{% endblock %}
+{% block content %}
+<h2>Мои бронирования</h2>
+<div class="card">
+  <table>
+    <tr><th>Направление</th><th>Отправление</th><th>Адрес посадки</th><th>Человек</th>
+        <th>Цена места, ₽</th><th>Сумма, ₽</th><th>Статус</th><th></th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="{{ url_for('trip_detail', trip_id=r.trip_id) }}">{{ r.route_name }}</a></td>
+      <td>{{ r.departure_time|dt }}</td>
+      <td>{{ r.address }}</td>
+      <td>{{ r.pax_count }}</td>
+      <td>{{ r.price }}</td>
+      <td>{{ r.total if r.status_id != 3 else '—' }}</td>
+      <td><span class="badge s{{ r.status_id }}">{{ r.status }}</span></td>
+      <td>
+        {% if r.status_id in (1, 2) %}
+        <form method="post" action="{{ url_for('booking_cancel', pid=r.passenger_id) }}"
+              onsubmit="return confirm('Отменить бронирование?')">
+          <button type="submit" class="danger">Отменить</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">Бронирований пока нет. Выберите рейс на странице расписания.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}{{ trip.route_name }}{% endblock %}
+{% block content %}
+{% set staff = g.user.is_staff %}
+<p><a href="{{ url_for('trips') }}">← К списку рейсов</a></p>
+<h2>{{ trip.route_name }}</h2>
+
+<div class="card">
+  <div class="row" style="gap:28px">
+    <div><span class="muted">Отправление</span><br>{{ trip.departure_time|dt }}</div>
+    <div><span class="muted">Машина</span><br>
+      {% if staff %}{{ trip.plate }} ({{ trip.car_name }}){% else %}{{ trip.car_name }} ({{ trip.plate }}){% endif %}</div>
+    {% if staff %}
+      <div><span class="muted">Водитель</span><br>{{ trip.driver }}</div>
+      <div><span class="muted">Телефон водителя</span><br>{{ driver_phone or '—' }}</div>
+      <div><span class="muted">Занято мест</span><br>{{ trip.passengers }} из {{ trip.seats }}</div>
+    {% else %}
+      {% if driver_phone %}
+        <div><span class="muted">Телефон водителя</span><br>{{ driver_phone }}</div>
+      {% endif %}
+      <div><span class="muted">Свободно мест</span><br>
+        {{ trip.free_seats if trip.free_seats > 0 else 'мест нет' }}</div>
+    {% endif %}
+    <div><span class="muted">Стоимость одного места</span><br><strong>{{ trip.price }} ₽</strong></div>
+  </div>
+</div>
+
+<div class="card">
+  {% if staff %}
+    <h3>Зарегистрировать пассажиров</h3>
+  {% else %}
+    <h3>Заявка на бронирование</h3>
+  {% endif %}
+
+  {% if not staff and departed %}
+    <p class="muted" style="margin:0">Рейс уже отправился, бронирование недоступно.</p>
+  {% elif not staff and trip.free_seats <= 0 %}
+    <p class="muted" style="margin:0">На этом рейсе свободных мест нет.</p>
+  {% else %}
+    <form method="post" action="{{ url_for('book', trip_id=trip.trip_id) }}" class="row">
+      <label>Город <input name="city" id="a-city" maxlength="60" required style="width:150px"></label>
+      <label>Улица <input name="street" id="a-street" maxlength="80" required style="width:170px"></label>
+      <label>Дом <input name="house" id="a-house" maxlength="15" required style="width:70px"></label>
+      <label>Квартира (необязательно)
+        <input name="apartment" id="a-apt" maxlength="10" style="width:110px"></label>
+      <label>Человек
+        <input type="number" id="count" name="count" min="1"
+               {% if not staff %}max="{{ trip.free_seats }}"{% else %}max="30"{% endif %}
+               value="1" style="width:80px" required></label>
+      <label>Контактный телефон
+        <input type="tel" id="phone" name="phone" placeholder="+7 (9XX) XXX-XX-XX" required
+               pattern="\+7[\s()\-]*9[0-9\s()\-]*" title="Формат: +7 (9XX) XXX-XX-XX" style="width:190px"></label>
+      <button type="submit">{{ 'Зарегистрировать' if staff else 'Отправить заявку' }}</button>
+    </form>
+    <p class="muted" style="margin:10px 0 0">Адрес посадки: <strong id="addr-preview">—</strong></p>
+    <p class="muted" style="margin-bottom:0">
+      {% if not staff %}Свободно мест: {{ trip.free_seats }}. {% endif %}
+      Стоимость за выбранное число мест: <strong id="total">{{ trip.price }}</strong> ₽.
+      Номер телефона: +7(9XX) XXX-XX-XX.
+      {% if not staff %}Заявка требует подтверждение диспетчером.{% endif %}
+    </p>
+    <script>
+      (function () {
+        var price = {{ trip.price | float }};
+        var count = document.getElementById('count'), total = document.getElementById('total');
+        function update() { total.textContent = (price * (parseInt(count.value, 10) || 0)).toFixed(2); }
+        count.addEventListener('input', update);
+        update();
+        var phone = document.getElementById('phone');
+        phone.addEventListener('focus', function () { if (!phone.value) { phone.value = '+7 (9'; } });
+
+        // адрес посадки в виде «г. Город, ул. Улица, д. 1, кв. 2»
+        var rules = {city: /^(г\.|г\s+|город\s+)/i, street: /^(ул\.|ул\s+|улица\s+)/i,
+                     house: /^(д\.|д\s+|дом\s+)/i, apt: /^(кв\.|кв\s+|квартира\s+)/i};
+        var fields = {city: document.getElementById('a-city'), street: document.getElementById('a-street'),
+                      house: document.getElementById('a-house'), apt: document.getElementById('a-apt')};
+        var preview = document.getElementById('addr-preview');
+        function part(key) { return fields[key].value.trim().replace(rules[key], '').trim(); }
+        function showAddress() {
+          if (!part('city') || !part('street') || !part('house')) { preview.textContent = '—'; return; }
+          preview.textContent = 'г. ' + part('city') + ', ул. ' + part('street') + ', д. ' + part('house') +
+                                (part('apt') ? ', кв. ' + part('apt') : '');
+        }
+        Object.keys(fields).forEach(function (k) { fields[k].addEventListener('input', showAddress); });
+        showAddress();
+      })();
+    </script>
+  {% endif %}
+</div>
+
+{% if staff %}
+<div class="card">
+  <table>
+    <tr><th>Адрес посадки</th><th>Человек</th><th>Телефон</th><th>Оформил</th><th>Статус</th><th>Сумма, ₽</th><th></th></tr>
+    {% for p in passengers %}
+    <tr>
+      <td>{{ p.address }}</td>
+      <td>{{ p.pax_count }}</td>
+      <td>{{ p.phone or '' }}</td>
+      <td>{{ p.client }}</td>
+      <td><span class="badge s{{ p.status_id }}">{{ p.status }}</span></td>
+      <td>{{ p.pax_count * trip.price if p.status_id == 2 else '—' }}</td>
+      <td>
+        <div class="actions">
+          {% if p.status_id == 1 %}
+            <form method="post" action="{{ url_for('booking_confirm', pid=p.passenger_id) }}"
+                  onsubmit='return confirm({{ ("Подтвердить бронирование: " ~ p.address ~ ", " ~ p.pax_count ~ " чел.? Места будут закреплены за пассажирами.")|tojson }})'>
+              <button type="submit">Подтвердить</button></form>
+          {% endif %}
+          {% if p.status_id in (1, 2) %}
+            <form method="post" action="{{ url_for('booking_cancel', pid=p.passenger_id) }}"
+                  onsubmit="return confirm('Отменить бронирование? Пассажир получит уведомление.')">
+              <input type="hidden" name="back" value="{{ request.path }}">
+              <button type="submit" class="ghost">Отменить</button></form>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">Бронирований на этом рейсе пока нет</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+{% endblock %}

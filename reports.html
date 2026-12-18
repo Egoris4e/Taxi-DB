@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Отчёты{% endblock %}
+{% block content %}
+<h2>Отчёты</h2>
+
+<div class="card">
+  <form method="get" class="row" id="report-form">
+    <label>Начало периода
+      <input type="date" id="r-from" name="from" value="{{ d_from }}" required></label>
+    <label>Конец периода
+      <input type="date" id="r-to" name="to" value="{{ d_to }}" min="{{ d_from }}" required></label>
+    <button type="submit">Сформировать отчёт</button>
+    {% if data %}
+      <a class="btn ghost" href="{{ url_for('report_pdf', **{'from': d_from, 'to': d_to}) }}">Скачать PDF</a>
+    {% endif %}
+  </form>
+  <p class="muted" style="margin:12px 0 0">В отчёт попадают рейсы, отправление которых приходится на период (включая обе даты);
+    учитываются подтверждённые бронирования.</p>
+</div>
+<script>
+  (function () {
+    var from = document.getElementById('r-from'), to = document.getElementById('r-to');
+    function sync() {
+      to.min = from.value || '';
+      if (from.value && to.value && to.value < from.value) { to.value = ''; }
+    }
+    from.addEventListener('change', sync);
+    sync();
+  })();
+</script>
+
+{% macro grid(cols, rows) %}
+<table>
+  <tr>{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr>
+  {% for r in rows %}<tr>{% for v in r %}<td>{{ v }}</td>{% endfor %}</tr>
+  {% else %}<tr><td colspan="{{ cols|length }}" class="muted">Нет данных за выбранный период</td></tr>
+  {% endfor %}
+</table>
+{% endmacro %}
+
+{% if data %}
+<div class="card charts">
+  <h3>Загруженность водителей</h3>
+  {{ grid(['Водитель', 'Рейсов', 'Пассажиров'], tables.drivers) }}
+  <p><img src="data:image/png;base64,{{ charts.drivers }}" alt="Загруженность водителей"></p>
+</div>
+
+<div class="card charts">
+  <h3>Загруженность машин</h3>
+  {{ grid(['Госномер', 'Машина', 'Рейсов', 'Пассажиров'], tables.cars) }}
+  <p><img src="data:image/png;base64,{{ charts.cars }}" alt="Загруженность машин"></p>
+</div>
+
+<div class="card charts">
+  <h3>Востребованность направлений</h3>
+  {{ grid(['Направление', 'Рейсов', 'Пассажиров всего', 'Пассажиров на рейс (в среднем)'], tables.routes) }}
+  <p><img src="data:image/png;base64,{{ charts.routes }}" alt="Востребованность направлений"></p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Вход{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h2>Вход в систему</h2>
+  <form method="post">
+    <label>Email <input type="email" name="email" required autofocus></label>
+    <label>Пароль <input type="password" name="password" required></label>
+    <div class="actions">
+      <button type="submit">Войти</button>
+      <a class="btn ghost" href="{{ url_for('register') }}">Регистрация</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

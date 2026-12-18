@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} — АИС «Маршрутное такси»</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg:#fff8f0; --card:#ffffff; --text:#4a3a2e; --muted:#937c68; --line:#f3dcc6;
+    --soft:#fff3e6; --accent:#ec8a2f; --accent-dark:#d4731a; --danger:#d9534f;
+    --ok-bg:#eaf6ea; --err-bg:#fdebe7; --warn-bg:#fff1d9; --warn-line:#f2c98a;
+    --bad-bg:#f7ece8;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         background:var(--bg); color:var(--text); }
+  a { color:var(--accent-dark); }
+
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 24px; }
+  header h1 { margin:0 0 8px; font-size:18px; color:var(--accent-dark); }
+  nav { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; }
+  nav a { color:var(--muted); text-decoration:none; padding-bottom:4px; border-bottom:2px solid transparent; }
+  nav a:hover, nav a.active { color:var(--accent-dark); border-bottom-color:var(--accent); }
+  nav .spacer { flex:1; }
+
+  main { max-width:1280px; margin:24px auto; padding:0 24px; }
+  h2 { margin:0 0 16px; font-size:20px; }
+  h3 { margin:0 0 12px; font-size:16px; }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px;
+          padding:16px; margin-bottom:20px; box-shadow:0 1px 3px rgba(236,138,47,.08); }
+
+  /* таблицы подстраиваются под ширину содержимого и экрана: перенос текста вместо горизонтальной прокрутки */
+  table { width:100%; border-collapse:collapse; table-layout:auto; }
+  th, td { text-align:left; padding:8px 8px; border-bottom:1px solid var(--line);
+           vertical-align:middle; overflow-wrap:break-word; }
+  th { color:var(--muted); font-weight:600; font-size:13px; background:var(--soft); }
+  tr:hover td { background:#fffaf4; }
+  td input { width:100%; min-width:0; }
+
+  input, select { padding:6px 8px; border:1px solid var(--line); border-radius:8px;
+                  background:#fff; color:var(--text); font:inherit; max-width:100%; }
+  input:focus, select:focus { outline:2px solid rgba(236,138,47,.35); border-color:var(--accent); }
+  input[readonly] { background:var(--soft); }
+
+  /* кнопки: основные залиты цветом, остальные без заливки; при наведении заливка цвета рамки и белый текст */
+  button, .btn { padding:6px 14px; border:1px solid var(--accent); background:var(--accent);
+                 color:#fff; border-radius:8px; font:inherit; cursor:pointer; text-decoration:none;
+                 display:inline-block; transition:background-color .15s, color .15s, border-color .15s; }
+  button:hover, .btn:hover { background:var(--accent-dark); border-color:var(--accent-dark); color:#fff; }
+  button.ghost, .btn.ghost { background:transparent; color:var(--accent); border-color:var(--accent); }
+  button.ghost:hover, .btn.ghost:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { background:transparent; color:var(--danger); border-color:var(--danger); }
+  button.danger:hover { background:var(--danger); border-color:var(--danger); color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; background:transparent; color:var(--muted); border-color:var(--line); }
+  button:disabled:hover { background:transparent; color:var(--muted); border-color:var(--line); }
+
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+  .row label { display:flex; flex-direction:column; font-size:13px; color:var(--muted); gap:3px; }
+  .actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .actions form { margin:0; }
+
+  .msg { padding:10px 14px; border-radius:8px; margin-bottom:14px; border:1px solid var(--line); }
+  .msg.ok { background:var(--ok-bg); } .msg.error { background:var(--err-bg); }
+  .notice { padding:12px 16px; border-radius:10px; margin-bottom:16px; border:1px solid var(--warn-line);
+            background:var(--warn-bg); }
+  .notice.bad { background:var(--bad-bg); border-color:#e8c4b8; display:flex; gap:12px;
+                align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  .notice ul { margin:6px 0 0; padding-left:20px; }
+  .muted { color:var(--muted); }
+  .narrow { max-width:420px; margin:0 auto; }
+  .narrow label { display:flex; flex-direction:column; gap:3px; margin-bottom:12px; font-size:13px; color:var(--muted); }
+  .narrow input { width:100%; }
+
+  .badge { padding:2px 9px; border-radius:10px; font-size:12px; white-space:nowrap; }
+  .badge.s1 { background:#fff1d9; color:#9a5f00; }
+  .badge.s2 { background:#e6f4e6; color:#2d6b3a; }
+  .badge.s3 { background:#f1ebe7; color:#7b6a5d; }
+
+  .suggest-wrap { position:relative; }
+  .suggest { position:absolute; left:0; right:0; top:100%; z-index:20; margin:2px 0 0; padding:4px 0;
+             list-style:none; background:#fff; border:1px solid var(--line); border-radius:8px;
+             box-shadow:0 6px 18px rgba(120,70,20,.15); }
+  .suggest li { padding:6px 12px; cursor:pointer; color:var(--text); }
+  .suggest li:hover, .suggest li.active { background:var(--soft); color:var(--accent-dark); }
+  .charts img { max-width:100%; height:auto; border:1px solid var(--line); border-radius:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>АИС «Междугородние перевозки маршрутным такси»</h1>
+  <nav>
+    <a href="{{ url_for('trips') }}" {% if request.path.startswith('/trips') %}class="active"{% endif %}>Рейсы</a>
+    {% if g.user %}
+      {% if not g.user.is_staff %}
+        <a href="{{ url_for('my_bookings') }}" {% if request.path == '/my' %}class="active"{% endif %}>Мои бронирования</a>
+      {% else %}
+        <a href="{{ url_for('crud_list', name='cars') }}" {% if request.path.startswith('/cars') %}class="active"{% endif %}>Машины</a>
+        <a href="{{ url_for('crud_list', name='drivers') }}" {% if request.path.startswith('/drivers') %}class="active"{% endif %}>Водители</a>
+        <a href="{{ url_for('crud_list', name='routes') }}" {% if request.path.startswith('/routes') %}class="active"{% endif %}>Направления</a>
+      {% endif %}
+      {% if g.user.is_admin %}
+        <a href="{{ url_for('reports_page') }}" {% if request.path.startswith('/reports') %}class="active"{% endif %}>Отчёты</a>
+      {% endif %}
+    {% endif %}
+    <span class="spacer"></span>
+    {% if g.user %}
+      <span class="muted">{{ g.user.email }} ({{ g.user.role|role_label }})</span>
+      <form method="post" action="{{ url_for('logout') }}" style="display:inline">
+        <button type="submit" class="ghost">Выйти</button>
+      </form>
+    {% else %}
+      <a href="{{ url_for('login') }}">Войти</a>
+      <a href="{{ url_for('register') }}">Регистрация</a>
+    {% endif %}
+  </nav>
+</header>
+<main>
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="msg {{ category }}">{{ message }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>
