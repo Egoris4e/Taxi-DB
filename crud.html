@@ -45,12 +45,38 @@
 </div>
 {% include "_suggest.html" %}
 
+{% set optional_keys = ['middle_name', 'short_name', 'phone_id'] %}
+
 {% if can_edit %}
 <div class="card">
   <form method="post" action="{{ url_for('crud_add', name=name) }}" class="row">
     {% for key, cast in t.cols if not (t.auto and key == t.pk) %}
       <label>{{ key|hdr }}
-        <input name="{{ key }}" {{ t.attrs.get(key, '')|safe }} required>
+        {% if key == 'brand_id' and brands is defined %}
+          <select name="{{ key }}" required>
+            <option value="">Выберите марку</option>
+            {% for b in brands %}
+              <option value="{{ b.id }}">{{ b.name }}</option>
+            {% endfor %}
+          </select>
+        {% elif key == 'model_id' and models is defined %}
+          <select name="{{ key }}" required>
+            <option value="">Выберите модель</option>
+            {% for m in models %}
+              <option value="{{ m.id }}">{{ m.name }}</option>
+            {% endfor %}
+          </select>
+        {% elif key == 'phone_id' and phones is defined %}
+          <select name="{{ key }}">
+            <option value="">Без телефона</option>
+            {% for ph in phones %}
+              <option value="{{ ph.id }}">{{ ph.phone_number }}</option>
+            {% endfor %}
+          </select>
+        {% else %}
+          <input name="{{ key }}" {{ t.attrs.get(key, '')|safe }}
+                 {% if key not in optional_keys %}required{% endif %}>
+        {% endif %}
       </label>
     {% endfor %}
     <button type="submit">Добавить</button>
@@ -69,10 +95,46 @@
     <tr>
       {% for key, cast in t.cols if not (t.auto and key == t.pk) %}
         {% if key == t.pk or not can_edit %}
-          <td>{% if key == t.pk %}<strong>{{ r[key] }}</strong>{% else %}{{ r[key] if r[key] is not none else '' }}{% endif %}</td>
+          <td>
+            {% if key == t.pk %}
+              <strong>{{ r[key] }}</strong>
+            {% elif key == 'brand_id' %}
+              {{ r.brand_name or r[key] }}
+            {% elif key == 'model_id' %}
+              {{ r.model_name or r[key] }}
+            {% elif key == 'phone_id' %}
+              {{ r.phone_number or '' }}
+            {% else %}
+              {{ r[key] if r[key] is not none else '' }}
+            {% endif %}
+          </td>
         {% else %}
-          <td><input form="f{{ i }}" name="{{ key }}" {{ t.attrs.get(key, '')|safe }} required
-                     value="{{ r[key] if r[key] is not none else '' }}"></td>
+          <td>
+            {% if key == 'brand_id' and brands is defined %}
+              <select form="f{{ i }}" name="{{ key }}" required>
+                {% for b in brands %}
+                  <option value="{{ b.id }}" {% if b.id == r[key] %}selected{% endif %}>{{ b.name }}</option>
+                {% endfor %}
+              </select>
+            {% elif key == 'model_id' and models is defined %}
+              <select form="f{{ i }}" name="{{ key }}" required>
+                {% for m in models %}
+                  <option value="{{ m.id }}" {% if m.id == r[key] %}selected{% endif %}>{{ m.name }}</option>
+                {% endfor %}
+              </select>
+            {% elif key == 'phone_id' and phones is defined %}
+              <select form="f{{ i }}" name="{{ key }}">
+                <option value="">Без телефона</option>
+                {% for ph in phones %}
+                  <option value="{{ ph.id }}" {% if ph.id == r[key] %}selected{% endif %}>{{ ph.phone_number }}</option>
+                {% endfor %}
+              </select>
+            {% else %}
+              <input form="f{{ i }}" name="{{ key }}" {{ t.attrs.get(key, '')|safe }}
+                     {% if key not in optional_keys %}required{% endif %}
+                     value="{{ r[key] if r[key] is not none else '' }}">
+            {% endif %}
+          </td>
         {% endif %}
       {% endfor %}
       {% if can_edit %}
@@ -88,7 +150,8 @@
       {% endif %}
     </tr>
     {% else %}
-    <tr><td colspan="{{ t.cols|length - (1 if t.auto else 0) + (1 if can_edit else 0) }}" class="muted">Записей по заданным условиям нет</td></tr>
+    {% set visible_cols = t.cols | rejectattr('0', 'equalto', t.pk) | list | length + (0 if t.auto else 1) %}
+    <tr><td colspan="{{ visible_cols + (1 if can_edit else 0) }}" class="muted">Записей по заданным условиям нет</td></tr>
     {% endfor %}
   </table>
 </div>
