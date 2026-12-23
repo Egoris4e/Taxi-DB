@@ -2,6 +2,7 @@
 {% block title %}{{ trip.route_name }}{% endblock %}
 {% block content %}
 {% set staff = g.user.is_staff %}
+{% set plate = trip.car_plate if trip.car_plate is defined else trip.plate %}
 <p><a href="{{ url_for('trips') }}">← К списку рейсов</a></p>
 <h2>{{ trip.route_name }}</h2>
 
@@ -9,7 +10,7 @@
   <div class="row" style="gap:28px">
     <div><span class="muted">Отправление</span><br>{{ trip.departure_time|dt }}</div>
     <div><span class="muted">Машина</span><br>
-      {% if staff %}{{ trip.plate }} ({{ trip.car_name }}){% else %}{{ trip.car_name }} ({{ trip.plate }}){% endif %}</div>
+      {% if staff %}{{ plate }} ({{ trip.car_name }}){% else %}{{ trip.car_name }} ({{ plate }}){% endif %}</div>
     {% if staff %}
       <div><span class="muted">Водитель</span><br>{{ trip.driver }}</div>
       <div><span class="muted">Телефон водителя</span><br>{{ driver_phone or '—' }}</div>
@@ -21,7 +22,7 @@
       <div><span class="muted">Свободно мест</span><br>
         {{ trip.free_seats if trip.free_seats > 0 else 'мест нет' }}</div>
     {% endif %}
-    <div><span class="muted">Стоимость одного места</span><br><strong>{{ trip.price }} ₽</strong></div>
+    <div><span class="muted">Стоимость одного места</span><br><strong>{{ "%.2f"|format(trip.price|float) }} ₽</strong></div>
   </div>
 </div>
 
@@ -55,9 +56,9 @@
     <p class="muted" style="margin:10px 0 0">Адрес посадки: <strong id="addr-preview">—</strong></p>
     <p class="muted" style="margin-bottom:0">
       {% if not staff %}Свободно мест: {{ trip.free_seats }}. {% endif %}
-      Стоимость за выбранное число мест: <strong id="total">{{ trip.price }}</strong> ₽.
-      Номер телефона: +7(9XX) XXX-XX-XX.
-      {% if not staff %}Заявка требует подтверждение диспетчером.{% endif %}
+      Стоимость за выбранное число мест: <strong id="total">{{ "%.2f"|format(trip.price|float) }}</strong> ₽.
+      Номер телефона: +7 (9XX) XXX-XX-XX.
+      {% if not staff %}Заявка требует подтверждения диспетчером.{% endif %}
     </p>
     <script>
       (function () {
@@ -69,7 +70,6 @@
         var phone = document.getElementById('phone');
         phone.addEventListener('focus', function () { if (!phone.value) { phone.value = '+7 (9'; } });
 
-        // адрес посадки в виде «г. Город, ул. Улица, д. 1, кв. 2»
         var rules = {city: /^(г\.|г\s+|город\s+)/i, street: /^(ул\.|ул\s+|улица\s+)/i,
                      house: /^(д\.|д\s+|дом\s+)/i, apt: /^(кв\.|кв\s+|квартира\s+)/i};
         var fields = {city: document.getElementById('a-city'), street: document.getElementById('a-street'),
@@ -99,7 +99,7 @@
       <td>{{ p.phone or '' }}</td>
       <td>{{ p.client }}</td>
       <td><span class="badge s{{ p.status_id }}">{{ p.status }}</span></td>
-      <td>{{ p.pax_count * trip.price if p.status_id == 2 else '—' }}</td>
+      <td>{{ "%.2f"|format((p.pax_count * trip.price)|float) if p.status_id == 2 else '—' }}</td>
       <td>
         <div class="actions">
           {% if p.status_id == 1 %}
@@ -109,7 +109,7 @@
           {% endif %}
           {% if p.status_id in (1, 2) %}
             <form method="post" action="{{ url_for('booking_cancel', pid=p.passenger_id) }}"
-                  onsubmit="return confirm('Отменить бронирование? Пассажир получит уведомление.')">
+                  onsubmit="return confirm('Отменить бронирование?')">
               <input type="hidden" name="back" value="{{ request.path }}">
               <button type="submit" class="ghost">Отменить</button></form>
           {% endif %}
