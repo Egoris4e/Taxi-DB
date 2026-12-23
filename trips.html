@@ -16,15 +16,6 @@
   {% if pending|length > 8 %}<div class="muted">и ещё {{ pending|length - 8 }}</div>{% endif %}
 </div>
 {% endif %}
-{% for n in notices %}
-<div class="notice bad">
-  <span>Ваше бронирование отменено диспетчером: <strong>{{ n.route_name }}</strong>,
-    {{ n.departure_time|dt }}, {{ n.address }}, {{ n.pax_count }} чел.</span>
-  <form method="post" action="{{ url_for('notice_dismiss', pid=n.passenger_id) }}">
-    <button type="submit" class="ghost">Понятно</button>
-  </form>
-</div>
-{% endfor %}
 
 <h2>{{ 'Рейсы' if staff else 'Расписание рейсов' }}</h2>
 
@@ -73,7 +64,6 @@
 {% include "_suggest.html" %}
 <script>
   (function () {
-    // «с» не раньше текущей даты (атрибут min), «по» не раньше выбранной даты «с»
     var from = document.getElementById('f-from'), to = document.getElementById('f-to');
     var today = '{{ today }}';
     function syncDates() {
@@ -95,17 +85,18 @@
       <th>Цена места, ₽</th><th></th>
     </tr>
     {% for r in rows %}
+    {% set plate = r.car_plate if r.car_plate is defined else r.plate %}
     <tr>
       <td>{{ r.route_name }}</td>
       <td>{{ r.departure_time|dt }}</td>
-      <td>{% if staff %}{{ r.plate }}{% else %}{{ r.car_name }} ({{ r.plate }}){% endif %}</td>
+      <td>{% if staff %}{{ plate }}{% else %}{{ r.car_name }} ({{ plate }}){% endif %}</td>
       {% if staff %}
         <td>{{ r.driver }}</td>
         <td>{{ r.passengers }} / {{ r.seats }}</td>
       {% else %}
         <td>{% if r.free_seats > 0 %}{{ r.free_seats }}{% else %}<span class="muted">мест нет</span>{% endif %}</td>
       {% endif %}
-      <td>{{ r.price }}</td>
+      <td>{{ "%.2f"|format(r.price|float) }}</td>
       <td>
         <div class="actions">
           {% if g.user %}
@@ -129,7 +120,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="{{ 8 if staff else 6 }}" class="muted">Рейсов по заданным условиям нет</td></tr>
+    <tr><td colspan="{{ 7 if staff else 6 }}" class="muted">Рейсов по заданным условиям нет</td></tr>
     {% endfor %}
   </table>
 </div>
@@ -143,12 +134,12 @@
       <select name="route_id" id="c-route" required>
         <option value="">— выберите —</option>
         {% for rt in routes %}
-          <option value="{{ rt.route_id }}" data-price="{{ rt.price }}">{{ rt.name }}</option>
+          <option value="{{ rt.id }}">{{ rt.name }}</option>
         {% endfor %}
       </select>
     </label>
     <label>Стоимость места, ₽
-      <input id="c-price" readonly value="—" style="width:110px"></label>
+      <input type="number" name="price" id="c-price" min="0" step="0.01" required style="width:110px"></label>
     <label>Дата и время отправления
       <input type="datetime-local" name="departure" id="c-dep" required></label>
     <label>Водитель
@@ -157,7 +148,7 @@
       </select>
     </label>
     <label>Машина
-      <select name="plate" id="c-car" required disabled>
+      <select name="car_plate" id="c-car" required disabled>
         <option value="">выберите направление и время</option>
       </select>
     </label>
@@ -170,7 +161,7 @@
   (function () {
     var route = document.getElementById('c-route'), dep = document.getElementById('c-dep');
     var drv = document.getElementById('c-driver'), car = document.getElementById('c-car');
-    var price = document.getElementById('c-price'), note = document.getElementById('c-note');
+    var note = document.getElementById('c-note');
 
     function pad(n) { return String(n).padStart(2, '0'); }
     var now = new Date();
@@ -197,7 +188,6 @@
       return items.map(label).join(', ');
     }
     function refresh() {
-      price.value = route.value ? route.options[route.selectedIndex].dataset.price : '—';
       note.textContent = '';
       if (!route.value || !dep.value) {
         reset(drv, 'выберите направление и время'); reset(car, 'выберите направление и время');
